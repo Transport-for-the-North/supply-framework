@@ -65,7 +65,9 @@ TIME_COST_SQL = """
     """
 
 CAR_DISTANCE_MAX_TRAVEL_COST = 50000  # meters (50 km)
-CAR_TIME_MAX_TRAVEL_COST = 7200  # seconds (2hrs)
+CAR_TIME_MAX_TRAVEL_COST = 3600  # seconds (50 mins)
+CAR_TIME_MAX_SPEED_M_PER_S = 13.89  # m/s (50 km/h) for time-radius conversion
+NETWORK_RADIUS_BUFFER = 1.2
 
 ##### Classes #####
 
@@ -135,7 +137,7 @@ class FootMode(Mode):
 
     @property
     def network_radius(self) -> float:
-        return self.max_travel_cost * 1.2
+        return self.max_travel_cost * NETWORK_RADIUS_BUFFER
 
     @property
     def where_clause(self) -> str:
@@ -161,8 +163,12 @@ class CarMode(Mode):
     @property
     def network_radius(self) -> float:
         if self.route_by == "time":
-            return self.max_travel_cost
-        return self.max_travel_cost * 1.2
+            return (
+                self.max_travel_cost
+                * CAR_TIME_MAX_SPEED_M_PER_S
+                * NETWORK_RADIUS_BUFFER
+            )
+        return self.max_travel_cost * NETWORK_RADIUS_BUFFER
 
     @property
     def where_clause(self) -> str:
@@ -194,7 +200,7 @@ class CarMode(Mode):
     def join_clause(self) -> str:
         """Extra JOINs for car routing SQL (time workflow hook)."""
         if self.route_by == "time":
-            return ""
+            return "LEFT JOIN tfn.mrn_ntwk_transportlink s ON s.wayid = e.id"
         return ""
 
 
@@ -213,7 +219,7 @@ class BikeMode(Mode):
 
     @property
     def network_radius(self) -> float:
-        return self.max_travel_cost * 1.2
+        return self.max_travel_cost * NETWORK_RADIUS_BUFFER
 
     @property
     def where_clause(self) -> str:
@@ -333,7 +339,7 @@ class _Config(ctk.BaseConfig):
     def output_folder(self) -> pathlib.Path:
         """Folder to save outputs to."""
         folder = self.output_path / self.mode / f"{self.zones.name}_costs"
-        folder.mkdir(exist_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
         return folder
 
     @functools.cached_property
@@ -697,6 +703,36 @@ def insert_network_costs(
     conn.commit()
 
 
+def create_time_isochrones_distance_table(
+    mode_config: Mode,
+    zone_name: str,
+    conn: sqlalchemy.engine.Connection,
+) -> str:
+    """Create isochrones table with edge distances for time-based routing."""
+    table_name = f"tfn.{mode_config.mode}_isochrones_distance_{zone_name}"
+    source_table = f"tfn.{mode_config.mode}_isochrones_{zone_name}"
+    index_name = f"{mode_config.mode}_isochrones_distance_{zone_name}_start_vid_idx"
+    query = f"""
+        DROP TABLE IF EXISTS {table_name};
+        CREATE TABLE {table_name} AS
+        SELECT
+            i.start_vid,
+            i.node,
+            i.pred,
+            i.edge,
+            i.agg_cost,
+            COALESCE(e.length::float8, 0.0) AS edge_distance
+        FROM {source_table} i
+        LEFT JOIN tfn.edge_table e
+            ON i.edge = e.id;
+
+        CREATE INDEX IF NOT EXISTS {index_name} ON {table_name} (start_vid);
+    """
+    conn.execute(sqlalchemy.text(query))
+    conn.commit()
+    return table_name
+
+
 # Functions for getting distance cost (aggregated) when routed by time
 def get_distance(
     node: int,
@@ -931,11 +967,15 @@ def main() -> None:
             )
             create_cost_table(final_table_name, conn)
             if mode_config.route_by == "time":
+                table_name_isochrones_distance = create_time_isochrones_distance_table(
+                    mode_config,
+                    parameters.zones.name,
+                    conn,
+                )
                 write_distance_per_origin(
                     network_costs.drop(columns=["geom"]),
                     conn,
-                    table_name_isochrones=f"tfn.{mode_config.mode}_isochrones_distance_ \
-                        {parameters.zones.name}",
+                    table_name_isochrones=table_name_isochrones_distance,
                     table_name_costs=final_table_name,
                 )
             else:
