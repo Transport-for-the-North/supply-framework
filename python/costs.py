@@ -842,7 +842,7 @@ def write_distance_per_origin(
             ],
         ].copy()
         od = od.merge(
-            tree[["node", "agg_distance"]],
+            tree[["node", "agg_distance"]].drop_duplicates(subset="node"),
             left_on="target_node",
             right_on="node",
             how="left",
