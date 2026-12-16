@@ -4,6 +4,8 @@ Spatial join to find nearest node from MRN for each centroid
 Runs pgRouting (isochrones) for each node per centroid
 """
 
+# pylint: disable=too-many-lines
+
 ##### IMPORTS #####
 
 import functools
