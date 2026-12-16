@@ -66,7 +66,7 @@ TIME_COST_SQL = """
 
 CAR_DISTANCE_MAX_TRAVEL_COST = 50000  # meters (50 km)
 CAR_TIME_MAX_TRAVEL_COST = 3600  # seconds (50 mins)
-CAR_TIME_MAX_SPEED_M_PER_S = 13.89  # m/s (50 km/h) for time-radius conversion
+CAR_TIME_MAX_SPEED_M_PER_S = 31.29  # m/s (70 mph) upper-bound for time-radius conversion
 NETWORK_RADIUS_BUFFER = 1.2
 
 ##### Classes #####
