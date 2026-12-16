@@ -450,7 +450,7 @@ def create_network_costs(
                 )::text,
             array[n.node_id],
             {mode_config.max_travel_cost},
-            directed => true
+            directed => {str(mode_config.mode == "car").lower()}
             ) as route;
 
         DROP TABLE IF EXISTS tfn.{mode_config.mode}_isochrones_centroids_{zone_name};
