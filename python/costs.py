@@ -988,6 +988,10 @@ def main() -> None:
                 con=conn,
                 schema=final_table_name.split(".", maxsplit=1)[0],
             )
+            for column in ("start_centroid", "target_centroid"):
+                final_costs[column] = final_costs[column].astype(
+                    network_costs[column].dtype
+                )
 
             # Network matrix
             network_matrix = (

@@ -13,7 +13,7 @@ zones:
   path: path\to\zones.shp
   id_col: zone_id
   zone_name_col: zone_name
-  zone_system_col: zone_system
+  zone_system_col: zone_syste
   internal_zone_system: OA
 
 centroids:
