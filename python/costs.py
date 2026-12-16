@@ -15,7 +15,7 @@ import pathlib
 import time
 import warnings
 from abc import ABC, abstractmethod
-from typing import Literal
+from typing import Literal, cast
 
 import caf.toolkit as ctk
 import geopandas as gpd
@@ -492,9 +492,7 @@ def create_network_costs(
 def create_crowfly_matrix(conn: sqlalchemy.Connection, zone_name: str) -> pd.DataFrame:
     """Create matrix with crow-fly distances using point locations."""
     centroids = gpd.read_postgis(
-        sqlalchemy.text(
-            f"SELECT centroid_id, geom FROM tfn.node_centroids_{zone_name}"
-        ),
+        f"SELECT centroid_id, geom FROM tfn.node_centroids_{zone_name}",
         conn,
         geom_col="geom",
         index_col="centroid_id",
@@ -549,13 +547,13 @@ def create_scatterplot(
     # only where you have real network values
     mask = network_matrix.notna()
 
-    x = crowfly_matrix[mask].stack()
-    y = network_matrix[mask].stack()
+    x = cast(pd.Series, crowfly_matrix[mask].stack())
+    y = cast(pd.Series, network_matrix[mask].stack())
 
     plt.scatter(x, y, alpha=0.05)
 
     # perfect straight-line relationship
-    max_val = x.max()
+    max_val = float(np.nanmax(x.to_numpy(dtype=float)))
     plt.plot([0, max_val], [0, max_val], color="grey", linestyle="--", label="1:1")
 
     # your average factor line
@@ -574,10 +572,11 @@ def create_scatterplot(
 
 def calc_wiggle_factor(
     network_matrix: pd.DataFrame, crow_matrix: pd.DataFrame
-) -> np.float64:
+) -> float:
     """Function to calculate a wiggle factor to apply to the crow-fly distance matrix."""
     ratio_matrix = network_matrix / crow_matrix
-    avg_wiggle_factor = ratio_matrix.stack().mean()
+    ratio_values = cast(pd.Series, ratio_matrix.stack())
+    avg_wiggle_factor = float(np.nanmean(ratio_values.to_numpy(dtype=float)))
     if ratio_matrix.stack().min() < 1:
         raise ValueError(
             "The minimum ratio between mrn matrix and crow-fly matrix is smaller than 1."
@@ -600,11 +599,13 @@ def calc_wiggle_factor(
 def count_bin_values(final_matrix: pd.DataFrame) -> pd.Series:
     """Function to count values in normits distance bins, write to log file."""
     # Count bins
-    bins = [0, 1, 2, 5, 9, 14, 20, final_matrix.stack().max()]
+    final_values = cast(pd.Series, final_matrix.stack())
+    max_distance_km = float(np.nanmax(final_values.to_numpy(dtype=float)) / 1000)
+    bins = [0.0, 1.0, 2.0, 5.0, 9.0, 14.0, 20.0, max_distance_km]
     labels = ["0-1", "1-2", "2-5", "5-9", "9-14", "14-20", ">20"]
-    long_matrix = final_matrix.stack()
+    long_matrix = cast(pd.Series, final_matrix.stack()) / 1000
     distance_bins = pd.cut(
-        long_matrix / 1000,
+        long_matrix,
         bins=bins,
         labels=labels,
         include_lowest=True,
@@ -642,7 +643,7 @@ def create_final_matrix(
     # Fill the missing values in mrn_matrix with the estimated distances
     final_matrix = network_matrix.reindex_like(crow_matrix)
     mask = network_matrix.isna()
-    final_matrix[mask] = (crow_matrix * wiggle_factor)[mask]
+    final_matrix = final_matrix.where(~mask, crow_matrix * wiggle_factor)
 
     # Check diagonal for zeros
     diag_sum = np.diag(final_matrix).sum()
@@ -654,7 +655,7 @@ def create_final_matrix(
         )
 
     # Write some stats to excel
-    final_matrix_description = final_matrix.stack().describe()
+    final_matrix_description = cast(pd.Series, final_matrix.stack()).describe()
     distance_bin_counts = count_bin_values(final_matrix)
     # Summary Excel
     summary_path = output_folder / "summary.xlsx"
@@ -804,7 +805,7 @@ def write_distance_per_origin(
     conn: sqlalchemy.engine.Connection,
     table_name_isochrones: str,
     table_name_costs: str,
-) -> pd.DataFrame:
+) -> None:
     """
     Loop through origins to calculate distance along the fastest route for each OD pair.
     Write to database.
@@ -908,6 +909,8 @@ def write_distance_per_origin(
             timing_info["remaining"] * timing_info["avg_time"],
         )
 
+    return None
+
 
 def create_cost_table(
     name: str,
@@ -954,11 +957,8 @@ def main() -> None:
             LOG.info("Finished creating network costs.")
 
             network_costs = gpd.read_postgis(
-                sqlalchemy.text(
-                    f"SELECT * FROM tfn.{mode_config.mode}_isochrones_centroids_{
-                        parameters.zones.name
-                    }"
-                ),
+                f"SELECT * FROM tfn.{mode_config.mode}_isochrones_centroids_"
+                f"{parameters.zones.name}",
                 conn,
                 geom_col="geom",
             )
