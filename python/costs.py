@@ -1,9 +1,7 @@
 """Script to create costs using the MRN for a localisation zoning system.
 
-Workflow:
-1. Get centroids (internal OAs), check with the localisation zoning system
-2. Spatial join to find nearest node from MRN for each centroid
-3. Run pgRouting (isochrones) for each node per centroid
+Spatial join to find nearest node from MRN for each centroid
+Runs pgRouting (isochrones) for each node per centroid
 """
 
 ##### IMPORTS #####
@@ -908,8 +906,6 @@ def write_distance_per_origin(
             timing_info["remaining"],
             timing_info["remaining"] * timing_info["avg_time"],
         )
-
-    return None
 
 
 def create_cost_table(
