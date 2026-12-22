@@ -73,15 +73,18 @@ NETWORK_RADIUS_BUFFER = 1.2
 
 ##### Classes #####
 
+RouteType = Literal["distance", "time"]
+
 
 class Mode(ABC):
     """Base class for mode-specific network routing parameters."""
 
     aliases: tuple[str, ...] = ()
-    allowed_route_by: tuple[str, ...] = ("distance",)
+    allowed_route_by: tuple[RouteType, ...] = ("distance",)
 
-    def __init__(self, route_by: str = "distance") -> None:
-        self.route_by = route_by.lower()
+    def __init__(self, route_by: RouteType = "distance") -> None:
+        normalized_route_by = route_by.lower()
+        self.route_by = cast(RouteType, normalized_route_by)
         if self.route_by not in self.allowed_route_by:
             raise ValueError(
                 f"route_by='{self.route_by}' is not supported for mode '{self.mode}'. "
@@ -233,7 +236,7 @@ class BikeMode(Mode):
     """
 
 
-def get_mode_config(mode: str, route_by: str = "distance") -> Mode:
+def get_mode_config(mode: str, route_by: RouteType = "distance") -> Mode:
     """Return the mode configuration object from input mode string."""
     mode_classes: tuple[type[Mode], ...] = (FootMode, CarMode, BikeMode)
     for mode_class in mode_classes:
@@ -332,7 +335,7 @@ class _Config(ctk.BaseConfig):
 
     output_path: pydantic.DirectoryPath
     mode: str
-    route_by: Literal["distance", "time"] = "distance"
+    route_by: RouteType = "distance"
     zones: Zones
     centroids: GeoFile
     database: DatabaseConfig
@@ -575,9 +578,11 @@ def calc_wiggle_factor(
 ) -> float:
     """Function to calculate a wiggle factor to apply to the crow-fly distance matrix."""
     ratio_matrix = network_matrix / crow_matrix
-    ratio_values = cast(pd.Series, ratio_matrix.stack())
+    ratio_values = ratio_matrix.stack()
+    if not isinstance(ratio_values, pd.Series):
+        raise TypeError("Expected ratio_matrix.stack() to return a pandas Series.")
     avg_wiggle_factor = float(np.nanmean(ratio_values.to_numpy(dtype=float)))
-    if ratio_matrix.stack().min() < 1:
+    if ratio_values.min() < 1:
         raise ValueError(
             "The minimum ratio between mrn matrix and crow-fly matrix is smaller than 1."
         )
@@ -585,10 +590,10 @@ def calc_wiggle_factor(
     LOG.info(
         "The wiggle factor (mean) is %.2f and the median is %.2f. "
         "The min is %.2f and the max is %.2f.",
-        ratio_matrix.stack().mean(),
-        ratio_matrix.stack().median(),
-        ratio_matrix.stack().min(),
-        ratio_matrix.stack().max(),
+        ratio_values.mean(),
+        ratio_values.median(),
+        ratio_values.min(),
+        ratio_values.max(),
     )
     top5 = get_largest_factors(ratio_matrix)
     LOG.info("The largest factors are for the following ID pairs: %s", top5)
