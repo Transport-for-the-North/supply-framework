@@ -41,27 +41,27 @@ COST_SQL = """
 
 TIME_COST_SQL = """
         CASE
-			WHEN e.cost > 0
-			THEN (
-	        	e.cost * 3.6 /
-	        	COALESCE(
-	            	s."avgspeed:forward",
-	            	s."avgspeed:backward"
-	        	)
-	    	)::float8
-			ELSE -1
-		END AS cost,
-		CASE
-			WHEN e.reverse_cost > 0
-			THEN (
-	        	e.reverse_cost * 3.6 /
-	        	COALESCE(
-	            	s."avgspeed:backward",
-	            	s."avgspeed:forward"
-	        	)
-	    	)::float8
-			ELSE -1
-		END AS reverse_cost
+            WHEN e.cost > 0
+            THEN (
+                e.cost * 3.6 /
+                COALESCE(
+                    s."avgspeed:forward",
+                    s."avgspeed:backward"
+                )
+            )::float8
+            ELSE -1
+        END AS cost,
+        CASE
+            WHEN e.reverse_cost > 0
+            THEN (
+                e.reverse_cost * 3.6 /
+                COALESCE(
+                    s."avgspeed:backward",
+                    s."avgspeed:forward"
+                )
+            )::float8
+            ELSE -1
+        END AS reverse_cost
     """
 
 CAR_DISTANCE_MAX_TRAVEL_COST = 50000  # meters (50 km)
