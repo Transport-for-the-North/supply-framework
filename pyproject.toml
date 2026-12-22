@@ -24,6 +24,9 @@ Homepage = "https://github.com/transport-for-the-north/supply-framework"
 Source = "https://github.com/transport-for-the-north/supply-framework"
 Documentation = "http://supply-framework.readthedocs.io/"
 
+[project.scripts]
+supply = "supply.__main__:app"
+
 [tool.setuptools.dynamic]
 dependencies = { "file" = "requirements.txt" }
 
