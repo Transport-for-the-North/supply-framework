@@ -1,10 +1,13 @@
 geopandas>=1.0.1
-caf.toolkit>=0.12
+# TODO(MB): requires new caf.toolkit release for SystemExit logging fix
+caf.toolkit>=0.14.2
 sqlalchemy>=2
 pydantic>=2
-psycopg2>=2.9.9
+psycopg>=3
 geoalchemy2>=0.18
 openpyxl>=3.1
 matplotlib>=3.11
 numpy>=2.4.6
-pandas>=3.0
+pandas>=2.0 # caf.toolkit v0.14 doesn't support v3 yet
+gdal>=3
+typer>=0.29.5
